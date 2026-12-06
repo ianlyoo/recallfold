@@ -1,0 +1,38 @@
+# docker compose up -d                   PostgreSQL 17 + PGroonga + pgvector (search is full text only)
+# docker compose --profile embed up -d   plus the bge-m3 embed service (search by meaning too)
+# Both ports are published on 127.0.0.1 only. Ports taken? Set RECALLFOLD_DB_PORT / RECALLFOLD_EMBED_PORT.
+services:
+  db:
+    build: docker/db
+    environment:
+      POSTGRES_USER: recallfold
+      POSTGRES_DB: recallfold
+      # no password: the port below is published on 127.0.0.1 only, for this machine's own use
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:${RECALLFOLD_DB_PORT:-56432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recallfold -d recallfold"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  embed:
+    profiles: ["embed"]
+    build:
+      context: .
+      dockerfile: docker/embed/Dockerfile
+    ports:
+      - "127.0.0.1:${RECALLFOLD_EMBED_PORT:-18882}:18882"
+    volumes:
+      - ./models/bge-m3:/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18882/healthz')"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  pgdata:

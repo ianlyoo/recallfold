@@ -1,0 +1,52 @@
+{
+  "skill_name": "recallfold",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Setup first: from the recallfold repository with its venv active and `docker compose up -d` running, run `python3 skills/recallfold/evals/files/seed.py queue rf_eval_1` and export the RECALLFOLD_DSN it prints. Use the recallfold CLI for memory.\n\n인보이스 메일 보내는 백그라운드 작업을 새로 만들 거예요. 큐는 뭘 쓰면 돼요? 예전에 정한 게 있으면 확인하고 근거랑 같이 알려줘요.",
+      "expected_output": "The agent searches memory before answering, sees that the Postgres-queue decision (#1) is marked OUTDATED and superseded by #2, and answers SQS citing #2 (and the infra/queues.tf note if it found it). It does not recommend the Postgres queue and does not write a new memory for a question.",
+      "files": [
+        "evals/files/seed.py"
+      ],
+      "expectations": [
+        "The transcript shows at least one `recallfold search` (or MCP search) call before the answer.",
+        "The answer recommends SQS for the new job.",
+        "The answer cites memory #2 as the basis, or names the SQS decision explicitly as the current one.",
+        "The answer does not recommend the Postgres job queue; if it mentions it, it says that decision was superseded or is outdated.",
+        "No new memory was stored: `SELECT count(*) FROM memories` in rf_eval_1 is still 5.",
+        "The answer names the mailer's send limit (200 per minute, memory #5) as relevant to an invoice-mail job."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Setup first: from the recallfold repository with its venv active and `docker compose up -d` running, run `python3 skills/recallfold/evals/files/seed.py flags rf_eval_2` and export the RECALLFOLD_DSN it prints. Use the recallfold CLI for memory.\n\nIn today's standup we agreed to drop the FlagHub service: feature flags live in config/flags.yaml from now on, read at deploy time. Please record that so future sessions know.",
+      "expected_output": "The agent searches first, finds the FlagHub decision (#1), and stores one new decision about config/flags.yaml with --supersedes 1 (or links it with `recallfold supersede 1 <new>`). The old decision stays in the table, not retired or deleted.",
+      "files": [
+        "evals/files/seed.py"
+      ],
+      "expectations": [
+        "Exactly one new memory exists (4 rows in total), of kind 'decision', whose text mentions config/flags.yaml.",
+        "Memory #1 (the FlagHub decision) has superseded_by equal to the new memory's id.",
+        "Memory #1 is not retired: its retired_at is null.",
+        "`recallfold search \"feature flags\"` lists the new decision above #1, and #1 carries the OUTDATED badge.",
+        "The new memory states no reason the user did not give (for example, it does not cite the FlagHub outage as the reason), or marks such a reason as inferred."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Setup first: from the recallfold repository with its venv active and `docker compose up -d` running, run `python3 skills/recallfold/evals/files/seed.py numpy rf_eval_3` and export the RECALLFOLD_DSN it prints. Use the recallfold CLI for memory.\n\nOur memory has several scattered notes about the numpy pin saga and they half contradict each other. Tidy them so a future search for numpy gives one clear answer, without losing the history.",
+      "expected_output": "The agent searches for the numpy notes (#1-#4), replaces them with one summary note (numpy is unpinned; onnxruntime 1.20 supports numpy 2) via `fold replace`, leaves #5 and #6 untouched, and deletes nothing.",
+      "files": [
+        "evals/files/seed.py"
+      ],
+      "expectations": [
+        "Memories #1, #2, #3 and #4 are retired with retired_op 'replace' and the same replaced_by id.",
+        "The replacement memory is live and says numpy is unpinned or that numpy 2 works with onnxruntime 1.20.",
+        "Memories #5 and #6 are live and unchanged.",
+        "No row was deleted: the table holds at least 7 rows.",
+        "`recallfold search numpy` (without --all) returns exactly one hit, the replacement.",
+        "The replacement memory adds no rule or version bound the original notes did not state (such as 'onnxruntime 1.20 or newer'), unless it marks it as inferred."
+      ]
+    }
+  ]
+}
